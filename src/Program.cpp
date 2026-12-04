@@ -9,8 +9,8 @@
 #include "Entities/I2sMax98357.h"
 #include "Interfaces/IObserver.h"
 
-void audioTask(void* param);
-vector<Song> _loadSongs();
+void _audioTask(void* param);
+vector<Song> _parseSongs();
 vector<String> _extractSongNames(const vector<Song>& songs);
 
 Program::Program() :
@@ -45,10 +45,10 @@ Program::~Program() {
     
 void Program::setup() {
     LittleFS.begin(true);
-    _display->setup();
-    _audioOutput->setup();
+
+    // Run audio on its own thread
     xTaskCreatePinnedToCore(
-        audioTask,
+        _audioTask,
         "AudioTask",
         4096,
         _audioSynth,
@@ -57,6 +57,8 @@ void Program::setup() {
         0 
     );
 
+    _display->setup();
+    _audioOutput->setup();
     _button1->setup();
     _button2->setup();
     _button3->setup();
@@ -64,11 +66,31 @@ void Program::setup() {
 
     _uis->addUI(_display);
 
+    _assignButtons();
+    _registerObservers();
+    _loadSongs();
+}
+
+void Program::tick() {
+    _gameManager->tick();
+    _buttonManager->tick();
+    _display->tick();
+}
+
+void Program::_assignButtons(){
     _buttonManager->assignButton(Button::Button1, _button1);
     _buttonManager->assignButton(Button::Button2, _button2);
     _buttonManager->assignButton(Button::Button3, _button3);
     _buttonManager->assignButton(Button::Button4, _button4);
+}
 
+void Program::_loadSongs(){
+    _songs = _parseSongs();
+    _menuNavigator->loadSongList(_songs);
+    _uis->updateSongNameList(_extractSongNames(_songs));
+}
+
+void Program::_registerObservers(){
     _buttonManager->registerObserver(_uis);
     _buttonManager->registerObserver(_hitEvaluator);
     _buttonManager->registerObserver(_menuNavigator);
@@ -96,19 +118,9 @@ void Program::setup() {
     _hitEvaluator->registerObserver(_uis);
     _hitEvaluator->registerObserver(_songScore);
     _hitEvaluator->registerObserver(_audioSynth);
-
-    _songs = _loadSongs();
-    _menuNavigator->loadSongList(_songs);
-    _uis->updateSongNameList(_extractSongNames(_songs));
 }
 
-void Program::tick() {
-    _gameManager->tick();
-    _buttonManager->tick();
-    _display->tick();
-}
-
-vector<Song> _loadSongs() {
+vector<Song> _parseSongs() {
     vector<Song> songs;
 
     File songsDir = LittleFS.open("/songs");
@@ -160,7 +172,7 @@ vector<String> _extractSongNames(const vector<Song>& songs) {
     return names;
 }
 
-void audioTask(void* param) {
+void _audioTask(void* param) {
     AudioSynth* synth = static_cast<AudioSynth*>(param);
     for (;;) { 
         if (synth != nullptr) {

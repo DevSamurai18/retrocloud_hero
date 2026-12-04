@@ -43,4 +43,8 @@ class Program {
         IButton* _button3;
         IButton* _button4;
         vector<Song> _songs;
+
+        void _registerObservers();
+        void _loadSongs();
+        void _assignButtons();
 };
